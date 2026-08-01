@@ -1,0 +1,127 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id                 String   @id @default(cuid())
+  name               String
+  subscriptionPlan   String   @default("trial") // trial, basic, pro, enterprise
+  createdAt          DateTime @default(now())
+
+  users         User[]
+  locations     Location[]
+  competitors   Competitor[]
+  reports       Report[]
+  subscriptions Subscription[]
+  apiKeys       ApiKey[]
+}
+
+model User {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  name           String
+  email          String       @unique
+  phone          String?
+  passwordHash   String
+  role           String // super_admin, owner, manager, analyst, api_integrator
+  createdAt      DateTime     @default(now())
+}
+
+model Location {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  name           String
+  category       String // retail, restaurant, mall, pharmacy, ...
+  address        String
+  lat            Float
+  lng            Float
+  areaSqm        Float?
+  createdAt      DateTime     @default(now())
+
+  sensors     Sensor[]
+  visitEvents VisitEvent[]
+  alerts      Alert[]
+}
+
+model Sensor {
+  id            String    @id @default(cuid())
+  locationId    String
+  location      Location  @relation(fields: [locationId], references: [id])
+  deviceSerial  String    @unique
+  status        String    @default("active") // active, offline, maintenance
+  lastHeartbeat DateTime?
+}
+
+// Aggregated hourly visit counts — no individual device identifiers stored
+model VisitEvent {
+  id              String   @id @default(cuid())
+  locationId      String
+  location        Location @relation(fields: [locationId], references: [id])
+  bucketTime      DateTime
+  visitCount      Int
+  avgDwellMinutes Float?
+
+  @@unique([locationId, bucketTime])
+  @@index([locationId, bucketTime])
+}
+
+model Competitor {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  name           String
+  category       String
+  lat            Float
+  lng            Float
+  externalSource String? // '2gis', 'yandex'
+  externalId     String?
+  rating         Float?
+}
+
+model Report {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  type           String // weekly, monthly, custom
+  status         String   @default("processing") // processing, ready
+  fileUrl        String?
+  generatedAt    DateTime @default(now())
+}
+
+model Subscription {
+  id                String       @id @default(cuid())
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id])
+  plan              String
+  status            String // active, past_due, cancelled
+  paymentProvider   String? // payme, click
+  currentPeriodEnd  DateTime?
+}
+
+model Alert {
+  id          String    @id @default(cuid())
+  locationId  String
+  location    Location  @relation(fields: [locationId], references: [id])
+  type        String // visit_drop, visit_spike, sensor_offline
+  message     String
+  triggeredAt DateTime  @default(now())
+  resolved    Boolean   @default(false)
+}
+
+model ApiKey {
+  id              String       @id @default(cuid())
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  name            String
+  keyPrefix       String
+  keyHash         String
+  rateLimitPerMin Int          @default(60)
+  createdAt       DateTime     @default(now())
+}
